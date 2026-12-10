@@ -15,6 +15,50 @@
   "typography": {
     "font-family": "'Roboto', sans-serif"
   },
+  "cost_model": {
+    "_comment": "Калькулятор печати. Маржа на сайте 80%. Цены материалов правятся по закупке.",
+    "electricityTariff": 8,
+    "modeling": { "price": 3000 },
+    "technologies": {
+      "FDM": {
+        "marginPct": 80,
+        "minOrderPrice": 3000,
+        "minuteRate": 8,
+        "printerPrice": 50000,
+        "lifespanH": 5000,
+        "powerW": 150,
+        "maintenancePerHour": 3,
+        "defectPct": 0,
+        "overheadPct": 10,
+        "packaging": 30,
+        "priceAnchorPerGram": 6,
+        "materials": {
+          "PLA": { "pricePerKg": 1500, "gramsPerHour": 15 },
+          "PETG": { "pricePerKg": 1800, "gramsPerHour": 12 },
+          "ABS": { "pricePerKg": 1700, "gramsPerHour": 10 },
+          "Nylon": { "pricePerKg": 3500, "gramsPerHour": 8 },
+          "TPU": { "pricePerKg": 3200, "gramsPerHour": 6 }
+        }
+      },
+      "SLA": {
+        "marginPct": 80,
+        "minOrderPrice": 3000,
+        "minuteRate": 8,
+        "printerPrice": 50000,
+        "lifespanH": 2000,
+        "powerW": 100,
+        "maintenancePerHour": 5,
+        "defectPct": 0,
+        "overheadPct": 10,
+        "packaging": 40,
+        "priceAnchorPerGram": 12,
+        "materials": {
+          "Standard Resin": { "pricePerKg": 5000, "gramsPerHour": 20 },
+          "Tough Resin": { "pricePerKg": 6500, "gramsPerHour": 18 }
+        }
+      }
+    }
+  },
   "business_logic": {
     "pricing": {
       "base_rate_per_gram": {
