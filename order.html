@@ -120,6 +120,9 @@
               </h3>
               
               <div class="grid sm:grid-cols-2 gap-3 sm:gap-4">
+                <!-- ловушка для ботов: человек её не видит и не заполняет -->
+                <input type="text" name="botcheck" tabindex="-1" autocomplete="off" aria-hidden="true"
+                       style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none" />
                 <div>
                   <label for="technology" class="block text-[11px] sm:text-xs font-medium text-gray-400 mb-1 sm:mb-1.5">Технология</label>
                   <select id="technology" name="technology" class="form-input calc-trigger">
@@ -412,14 +415,33 @@
 
       try {
         const formData = new FormData(form);
-        // ⚠️ ЗАМЕНИТЕ 'YOUR_ACCESS_KEY' на ключ с сайта web3forms.com
-        formData.append('access_key', '77626d0f-7940-445d-ac99-366e44d2e7c7');
-        formData.append('subject', 'Новая заявка на 3D-печать — Smol3dLab');
-        formData.append('from_name', 'Smol3dLab Сайт');
-        formData.append('calculated_price', orderDisplay.textContent);
-        formData.append('unit_price', lastCalculation ? String(lastCalculation.client.unitPrice) : '');
-        formData.append('order_total', lastCalculation ? String(lastCalculation.client.total) : '');
-        formData.append('min_order_applied', lastCalculation && lastCalculation.client.minOrderApplied ? 'да' : 'нет');
+
+        // 1. Выкидываем пустые поля: пустые значения повышают спам-скор
+        Array.from(formData.keys()).forEach(function (key) {
+          const value = formData.get(key);
+          if (typeof value === 'string' && !value.trim()) formData.delete(key);
+        });
+
+        // 2. Служебные поля — через set(), чтобы не было дублей
+        formData.set('access_key', '77626d0f-7940-445d-ac99-366e44d2e7c7');
+        formData.set('from_name', 'Smol3DLab');
+
+        // 3. Конкретная тема вместо общего «Новая заявка»
+        let subject = 'Заявка с сайта Smol3DLab';
+        if (lastCalculation) {
+          const c = lastCalculation.client;
+          subject = 'Заявка: ' + c.technology + ' · ' + c.material + ' · ' +
+            c.weightTotal.toLocaleString('ru-RU') + ' г · ' +
+            (c.modeling ? 'от ' : '') + c.total.toLocaleString('ru-RU') + ' ₽';
+        }
+        formData.set('subject', subject);
+
+        formData.set('calculated_price', orderDisplay.textContent);
+        if (lastCalculation) {
+          formData.set('unit_price', String(lastCalculation.client.unitPrice));
+          formData.set('order_total', String(lastCalculation.client.total));
+          formData.set('min_order_applied', lastCalculation.client.minOrderApplied ? 'да' : 'нет');
+        }
 
         // Расчёт целиком — чтобы можно было отказаться от «плохого» пластика/смолы
         if (lastCalculation) {
