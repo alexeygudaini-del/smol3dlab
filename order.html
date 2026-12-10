@@ -77,6 +77,7 @@
       .min-h-screen { min-height: -webkit-fill-available; }
     }
     </style>
+  <script src="calc-engine.js"></script>
   <script src="config.js"></script>
 </head>
 <body class="antialiased text-gray-300" style="font-family: 'Roboto', sans-serif;">
@@ -128,14 +129,19 @@
                 </div>
                 <div>
                   <label for="material" class="block text-[11px] sm:text-xs font-medium text-gray-400 mb-1 sm:mb-1.5">Материал</label>
-                  <select id="material" name="material" class="form-input calc-trigger">
-                    <option value="PLA">PLA (стандарт)</option>
-                    <option value="PETG">PETG (прочный)</option>
-                    <option value="ABS">ABS (термостойкий)</option>
-                    <option value="Nylon">Nylon (инженерный)</option>
-                    <option value="TPU">TPU (гибкий)</option>
-                    <option value="Standard Resin">Standard Resin (SLA)</option>
-                    <option value="Tough Resin">Tough Resin (SLA)</option>
+                  <select id="material" name="material" class="form-input calc-trigger"></select>
+                </div>
+                <div>
+                  <label for="materialPrice" class="block text-[11px] sm:text-xs font-medium text-gray-400 mb-1 sm:mb-1.5">Цена материала, ₽/кг</label>
+                  <input type="number" id="materialPrice" name="materialPrice" min="0" step="50" class="form-input calc-trigger" />
+                  <p class="mt-1 text-[10px] text-gray-500 leading-tight">Своя катушка или акция — поставьте свою цену.</p>
+                </div>
+                <div>
+                  <label for="quality" class="block text-[11px] sm:text-xs font-medium text-gray-400 mb-1 sm:mb-1.5">Качество печати</label>
+                  <select id="quality" name="quality" class="form-input calc-trigger">
+                    <option value="draft">Черновое (0.3 мм)</option>
+                    <option value="normal" selected>Обычное (0.2 мм)</option>
+                    <option value="fine">Точное (0.12 мм)</option>
                   </select>
                 </div>
                 <div>
@@ -152,11 +158,18 @@
                   <label for="quantity" class="block text-[11px] sm:text-xs font-medium text-gray-400 mb-1 sm:mb-1.5">Количество (шт)</label>
                   <input type="number" id="quantity" name="quantity" min="1" value="1" class="form-input calc-trigger" />
                 </div>
-                
+
                 <div class="sm:col-span-2 mt-1 sm:mt-2">
                   <label for="weight" class="block text-[11px] sm:text-xs font-bold text-[var(--accent-color)] mb-1 sm:mb-1.5">Примерный вес 1 детали (в граммах)</label>
                   <input type="number" id="weight" name="weight" min="0" placeholder="Например: 50" class="form-input calc-trigger border-[var(--accent-color)]/30 focus:border-[var(--accent-color)]" />
                   <p class="mt-1 text-[10px] text-gray-500 leading-tight">Если знаете. Оставьте пустым, если нужна помощь.</p>
+                </div>
+
+                <div class="sm:col-span-2">
+                  <label class="flex items-start gap-2 cursor-pointer">
+                    <input type="checkbox" id="modeling" name="modeling" class="mt-0.5 calc-trigger" style="accent-color:#f97316" />
+                    <span class="text-[11px] sm:text-xs text-gray-300">Нужна разработка модели <span class="text-gray-500">— от 3 000 ₽, точная цена после обсуждения деталей</span></span>
+                  </label>
                 </div>
               </div>
             </div>
@@ -192,8 +205,10 @@
             <div class="p-5 sm:p-8 bg-black/20 flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6">
               
               <div class="text-center sm:text-left">
-                <span class="text-gray-500 text-[10px] sm:text-xs uppercase tracking-wider font-bold">Предварительно:</span>
-                <div id="dynamic-price" class="text-2xl sm:text-3xl font-extrabold text-[var(--accent-color)] mt-0.5 sm:mt-1">~ 0 руб.</div>
+                <span class="text-gray-500 text-[10px] sm:text-xs uppercase tracking-wider font-bold">Стоимость детали:</span>
+                <div id="dynamic-price" class="text-2xl sm:text-3xl font-extrabold text-[var(--accent-color)] mt-0.5 sm:mt-1">—</div>
+                <div id="dynamic-order" class="text-[10px] sm:text-xs text-gray-400 mt-0.5"></div>
+                <div id="dynamic-lead" class="text-[10px] sm:text-xs text-gray-500 mt-0.5"></div>
               </div>
 
               <button id="submit-btn" type="submit" class="w-full sm:w-auto px-6 py-3 sm:px-8 sm:py-3.5 rounded-lg bg-[var(--accent-color)] hover:brightness-95 text-white font-bold text-sm transition-colors shadow-lg shadow-[var(--accent-color)]/20">
@@ -266,51 +281,110 @@
   </footer>
 
   <script>
-    // --- Логика Калькулятора ---
+    // --- Калькулятор: расчёт от граммов (движок calc-engine.js) ---
     const form = document.getElementById('order-form');
     const priceDisplay = document.getElementById('dynamic-price');
+    const orderDisplay = document.getElementById('dynamic-order');
+    const leadDisplay = document.getElementById('dynamic-lead');
+    const techSelect = document.getElementById('technology');
+    const materialSelect = document.getElementById('material');
+    const materialPriceInput = document.getElementById('materialPrice');
+    const qualitySelect = document.getElementById('quality');
+    const postSelect = document.getElementById('post-processing');
     const calcTriggers = document.querySelectorAll('.calc-trigger');
 
-    function calculatePrice() {
-      const config = window.SiteConfig?.business_logic?.pricing;
-      
-      if (!config) {
-        priceDisplay.textContent = 'Загрузка...';
-        return;
-      }
+    let calcConfig = null;
+    let lastCalculation = null;
 
-      const tech = document.getElementById('technology').value;
-      const mat = document.getElementById('material').value;
-      const post = document.getElementById('post-processing').value;
-      const qty = parseInt(document.getElementById('quantity').value) || 1;
-      const weight = parseFloat(document.getElementById('weight').value) || 0;
-
-      if (weight === 0) {
-        priceDisplay.textContent = '~ 0 руб.';
-        return;
-      }
-
-      const base = config.base_rate_per_gram[tech] || 0;
-      const multiplier = config.material_multiplier[mat] || 1;
-      const postFee = config.post_processing_fixed_fee[post] || 0;
-
-      const total = ((weight * base * multiplier) + postFee) * qty;
-
-      priceDisplay.textContent = `~ ${Math.round(total).toLocaleString('ru-RU')} руб.`;
+    function buildConfig() {
+      const overrides = (window.SiteConfig && window.SiteConfig.cost_model) || {};
+      return SmolCalc.configure(overrides);
     }
 
-    calcTriggers.forEach(trigger => {
-      trigger.addEventListener('input', calculatePrice);
-      trigger.addEventListener('change', calculatePrice);
-    });
+    function fillMaterials(keepValue) {
+      const tech = calcConfig.technologies[techSelect.value];
+      const keys = Object.keys(tech.materials);
+      materialSelect.innerHTML = keys
+        .map(function (key) { return '<option value="' + key + '">' + tech.materials[key].label + '</option>'; })
+        .join('');
+      const next = keys.indexOf(keepValue) >= 0 ? keepValue : keys[0];
+      materialSelect.value = next;
+      materialPriceInput.value = tech.materials[next].pricePerKg;
+    }
+
+    function calculatePrice() {
+      if (!calcConfig) return;
+
+      const result = SmolCalc.compute({
+        technology: techSelect.value,
+        material: materialSelect.value,
+        materialPricePerKg: materialPriceInput.value,
+        quality: qualitySelect.value,
+        postProcessing: postSelect.value,
+        weight: document.getElementById('weight').value,
+        quantity: document.getElementById('quantity').value,
+        modeling: document.getElementById('modeling').checked,
+      }, calcConfig);
+
+      if (!result.ok) {
+        lastCalculation = null;
+        priceDisplay.textContent = 'Укажите вес';
+        orderDisplay.textContent = '';
+        leadDisplay.textContent = '';
+        return;
+      }
+
+      lastCalculation = result;
+
+      const client = result.client;
+      const rub = function (value) { return value.toLocaleString('ru-RU') + ' ₽'; };
+      const num = function (value) { return value.toLocaleString('ru-RU', { maximumFractionDigits: 1 }); };
+
+      // «Стоимость детали» = печать + разработка модели (если отмечена)
+      priceDisplay.textContent = '≈ ' + rub(client.unitWithModeling) + (client.quantity > 1 ? ' / шт' : '');
+
+      let orderText;
+      if (client.modeling) {
+        orderText = 'К оформлению: от ' + rub(client.total);
+      } else if (client.minOrderApplied) {
+        orderText = 'К оформлению: ' + rub(client.total) + ' — минимальный заказ';
+      } else {
+        orderText = 'К оформлению: ' + rub(client.total);
+      }
+      orderDisplay.textContent = orderText;
+
+      leadDisplay.textContent = 'Срок: ' + client.leadTimeText + ' · ' +
+        num(client.weightTotal) + ' г · ' + num(client.printHours) + ' ч печати';
+    }
+
+    function initCalculator() {
+      calcConfig = buildConfig();
+      fillMaterials();
+
+      techSelect.addEventListener('change', function () {
+        fillMaterials();
+        calculatePrice();
+      });
+
+      materialSelect.addEventListener('change', function () {
+        const tech = calcConfig.technologies[techSelect.value];
+        materialPriceInput.value = tech.materials[materialSelect.value].pricePerKg;
+        calculatePrice();
+      });
+
+      calcTriggers.forEach(function (trigger) {
+        trigger.addEventListener('input', calculatePrice);
+        trigger.addEventListener('change', calculatePrice);
+      });
+
+      calculatePrice();
+    }
 
     function waitForConfig(attempts) {
-      if (window.SiteConfig) {
-        calculatePrice();
-      } else if (attempts > 0) {
-        setTimeout(() => waitForConfig(attempts - 1), 200);
+      if (window.SiteConfig || attempts <= 0) {
+        initCalculator();
       } else {
-        priceDisplay.textContent = 'Укажите вес';
+        setTimeout(function () { waitForConfig(attempts - 1); }, 200);
       }
     }
     waitForConfig(15);
@@ -342,7 +416,26 @@
         formData.append('access_key', '77626d0f-7940-445d-ac99-366e44d2e7c7');
         formData.append('subject', 'Новая заявка на 3D-печать — Smol3dLab');
         formData.append('from_name', 'Smol3dLab Сайт');
-        formData.append('calculated_price', document.getElementById('dynamic-price').textContent);
+        formData.append('calculated_price', orderDisplay.textContent);
+        formData.append('unit_price', lastCalculation ? String(lastCalculation.client.unitPrice) : '');
+        formData.append('order_total', lastCalculation ? String(lastCalculation.client.total) : '');
+        formData.append('min_order_applied', lastCalculation && lastCalculation.client.minOrderApplied ? 'да' : 'нет');
+
+        // Расчёт целиком — чтобы можно было отказаться от «плохого» пластика/смолы
+        if (lastCalculation) {
+          const calc = lastCalculation.internal;
+          formData.append('price_print', calc.printPrice.toFixed(2));
+          formData.append('price_modeling', calc.modelingPrice.toFixed(2));
+          formData.append('cost_estimate', calc.cost.toFixed(2));
+          formData.append('margin_pct', String(calc.markupPct));
+          formData.append('print_hours', String(calc.hours));
+          formData.append('post_minutes', String(calc.postMinutes));
+          formData.append('material_price_per_kg', String(calc.pricePerKg));
+          formData.append('modeling_requested', document.getElementById('modeling').checked ? 'да' : 'нет');
+          formData.append('breakdown', calc.rows.map(function (row) {
+            return row.label + ': ' + Math.round(row.value) + ' ₽';
+          }).join(' | '));
+        }
 
         const res = await fetch('https://api.web3forms.com/submit', {
           method: 'POST',
@@ -353,6 +446,7 @@
         if (json.success) {
           successMsg.classList.remove('hidden');
           form.reset();
+          fillMaterials();
           calculatePrice();
         } else {
           errorMsg.textContent = 'Ошибка отправки: ' + (json.message || 'попробуйте позже.');
